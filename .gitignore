@@ -1,32 +1,8 @@
-# Dependencies
-node_modules/
-
-# Build files
-dist/
-build/
-
-# Testing
-coverage/
-
-# Environment variables
+node_modules
+dist
+coverage
 .env
-.env.*
-!.env.example
-
-# Logs
 *.log
-
-# Assignment files
 *.pdf
-
-# MediaPipe assets
-client/public/mediapipe/
-
-# Server data
-server/data/
-
-# IDE and OS
-.vscode/
-.idea/
-.DS_Store
-Thumbs.db
+client/public/mediapipe
+server/data
