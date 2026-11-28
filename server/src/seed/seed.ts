@@ -80,7 +80,7 @@ async function createSubmittedApplicants(store: JsonStore, users: Users): Promis
 
     const isPending = index % 6 === 4 || index === 3;
     const isFinal = index === 0;
-    const reviewer = index % 2 === 0 ? users.reviewer : users.lead;
+    const reviewer = index % 2 === 0 ? users.reviewer : users.reviewer2;
 
     store.transaction(({ db, saveSelfie }) => {
       const row = addSubmission(

@@ -26,12 +26,6 @@ export const DEMO_ACCOUNTS: DemoAccount[] = [
     password: 'Approver123!',
     roles: ['APPROVER'],
   },
-  {
-    email: 'lead@selfiecheck.test',
-    name: 'Lena Lead',
-    password: 'Lead123!',
-    roles: ['REVIEWER', 'APPROVER'],
-  },
 ];
 
 export const APPLICANTS = [
