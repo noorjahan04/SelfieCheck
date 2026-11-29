@@ -11,7 +11,7 @@ ESLint + Prettier. Backend: small Express server with a **JSON file as the datab
 PostgreSQL, no Docker, no cloud account).
 
 
-## Requirements coverage (assignment PDF → where it lives)
+## Requirements coverage
 
 Every **Must**, **Should** and **Nice** item from the brief, and where to find it in the code.
 
@@ -41,12 +41,13 @@ Every **Must**, **Should** and **Nice** item from the brief, and where to find i
 | R5 | Final cannot change | `workflow.ts` | `workflow.test.ts`, `api.rules.test.ts` |
 | R6 | Riskier → more justification | `justification.ts` | `justification.test.ts`, `api.rules.test.ts` |
 | R7 | Rules hold even if the UI is bypassed | `requirePermission` on every staff route | `permissions.test.ts`, `api.rules.test.ts`, `RequirePermission.test.tsx` |
-| R8 | Audit record: who, what, when, why, cannot be edited | `audit.ts` (append only) | not tested yet (see Known gaps) |
+| R8 | Audit record: who, what, when, why; append only (no API route edits or deletes it) | `audit.ts` | not tested yet (see Known gaps) |
 
 Screens: **C1–C5** are `WelcomeStep`, `CameraStep`, `PhotoResultStep`, `SuccessStep`, `LinkProblemStep`.
 **I1–I5** are `LoginPage`, `QueuePage` (review and approval), `SubmissionDetailPage`,
-`NotAllowed` and `NotFoundPage`. Screen states (loading / empty / error / not allowed) come from
-`components/PageState.tsx`, `NotAllowed.tsx` and `RequirePermission.tsx`.
+`NotAllowed` and `NotFoundPage`. The staff home screen is `DashboardPage`. Screen states
+(loading / empty / error / not allowed) come from `components/PageState.tsx`, `NotAllowed.tsx`
+and `RequirePermission.tsx`.
 
 ---
 
@@ -70,6 +71,9 @@ in the server terminal. To start again from clean demo data at any time:
 npm run setup
 ```
 
+> **Links expire after 30 minutes and work only once.** If a printed link says "expired" or
+> "already used", create a new one from the staff app (**New link**) or run `npm run setup`.
+
 ### Other commands
 
 | Command                              | What it does                              |
@@ -87,8 +91,11 @@ npm run setup
 | Reviewer            | `reviewer@selfiecheck.test`  | `Reviewer123!` |
 | Reviewer (second)   | `reviewer2@selfiecheck.test` | `Reviewer123!` |
 | Approver            | `approver@selfiecheck.test`  | `Approver123!` |
+| Lead (both roles)   | `lead@selfiecheck.test`      | `Lead123!`     |
 
 In development the sign-in page also has one-tap buttons that fill these in.
+The "Lead" account has both roles on purpose: it can record a decision, but it can never confirm
+its own.
 
 ### Try the whole flow in two minutes
 
@@ -142,7 +149,7 @@ shown.
 
 | Topic | Decision | Why |
 | ----- | -------- | --- |
-| Database | One JSON file (`server/data/db.json`) plus one JPEG per selfie, all changes inside a `transaction()` | The brief says a file is enough. Node finishes one transaction before starting the next, so "a link works once" and "second person confirms" cannot be raced. A failed transaction saves nothing. |
+| Database | One JSON file (`server/data/db.json`) plus one JPEG per selfie, all changes inside a `transaction()` | The brief says a file is enough. Every transaction callback is synchronous (the slow photo work with `sharp` happens before it), so Node runs it to the end before handling the next request. "A link works once" and "second person confirms" cannot be raced. If a transaction throws, the database is not changed. |
 | Risk score | Add up points per signal, cap at 100. **High ≥ 60, Medium ≥ 25, otherwise Low.** | Simple enough to explain and to change live (`server/src/domain/risk.ts`). |
 | Where the rules live | In the **server** (and in `shared/` where the browser needs the same rule to show errors early) | The UI only mirrors the rules. Calling the API directly gets the same answers (R7). |
 | Comment lengths | Low 10 chars, Medium 30, **High 80 + tick that every risk reason is addressed**; approver confirm needs 20 chars only for High; send-back always needs 10 | Must grow with risk and be enforced beyond the form (`shared/src/justification.ts`). |
@@ -187,13 +194,15 @@ shared/src        rules used by both sides: permissions, justification, image qu
 | R4 send back needs a comment the reviewer sees | `shared/justification.ts`, `submissionView.ts` (`sendBack`) |
 | R6 more risk → more justification | `shared/justification.ts`, used by `routes/submissions.ts` |
 | R7 rules hold without the UI | `http/auth.ts` `requirePermission` on every staff route, based on `shared/permissions.ts` |
-| R8 history who / what / when / why | `services/audit.ts` — append only, nothing edits or deletes |
+| R8 history who / what / when / why | `services/audit.ts` — append only; no API route edits or deletes it |
 
 Passwords are hashed with bcrypt. The session is a signed JWT in an `httpOnly` cookie.
 
 **Simplified / not built:** no real database or migrations, no rate limiting, no password reset,
 no CSRF token (cookie is `sameSite=lax`), no email or SMS (links are shown on screen), the whole
-file is rewritten on every change (fine for a demo, not for production).
+file is rewritten on every change (fine for a demo, not for production). The audit log lives in
+the same JSON file, so someone with file access could change it; a real system would use a
+write-once store.
 
 ---
 
@@ -209,8 +218,9 @@ The checks **help the reviewer, they do not decide**. Every result is a hint wit
 | Same selfie used more than once | **Difference hash** (dHash, 64 bits) compared with every earlier selfie. ≤ 4 bits different = "Same photo as SC-0007" (+60), ≤ 10 = "Very similar photo" (+35) | Catches re-uploads, re-compression, small crops. |
 | Suspicious behaviour | Sent unusually fast after opening the link (+20), many retries (+15), many selfies from the same network in one hour (+25) | Three signals (the brief asks for at least one). |
 
-Other risk points: face check could not run (+15), face unsure (+25), dark (+10), slightly
-blurry (+10). Level: **High ≥ 60, Medium ≥ 25, Low below.** Every submission shows the word
+Other risk points: face check could not run (+15), face check found a wrong number of faces but
+the photo was still sent (+40), hand or object over the face (+45), face unsure (+25), dark (+10),
+slightly blurry (+10). Level: **High ≥ 60, Medium ≥ 25, Low below.** Every submission shows the word
 (not only a colour), the score and the reasons in the queue and on the detail page. If nothing is
 found it says "No risk signals found".
 
@@ -242,19 +252,21 @@ found it says "No risk signals found".
 
 ## 8. Demo: how the system treated my own test selfies
 
-> **Fill this table in on your laptop before the call.** The brief asks for your own selfies
-> (not strangers' or internet photos). The middle column is what the code is designed to do;
-> write what you actually saw in the third column and whether you agree. Screenshots help.
+All photos below are my own. Screenshots are in the [`screenshots/`](screenshots) folder.
+A photo that is refused on the camera screen never reaches the queue, so it gets no risk level.
 
-| What I captured | What the system should do | What it actually did (risk + reasons) | Do I agree? |
-| --------------- | ------------------------- | ------------------------------------- | ----------- |
-| Good selfie, one face, good light | Accepted, Low risk, "No risk signals found" | | |
-| Too dark (lights off) | Refused on the camera screen: "Photo is too dark" | | |
-| Blurry (move the phone) | Refused: "Photo is blurry" | | |
-| No face (point at the wall) | Refused: "We can't see your face" | | |
-| Face covered (hand over face) | Refused: "Part of your face is covered" | | |
-| Two people in the frame | Refused: "More than one face" | | |
-| Same selfie submitted twice (two links) | Second one: "Same photo as SC-xxxx", Medium or High risk | | |
+| What I captured | What the system did | Screenshot | Agree? |
+| --------------- | ------------------- | ---------- | ------ |
+| Good selfie, one face, good light | Accepted. Low risk, "No risk signals found" | [selfie.png](screenshots/selfie.png) | Yes |
+| Too dark (lights off) | Refused on the camera screen: "Photo is too dark" | [dark.png](screenshots/dark.png) | Yes |
+| No face (camera pointed at the wall) | Refused: "We can't see your face" | [no-face.png](screenshots/no-face.png) | Yes |
+| Face covered (hand over face) | Refused: "Part of your face is covered" | [cover.png](screenshots/cover.png) | Yes |
+| Two people in the frame | Refused: "More than one face" | [both.png](screenshots/both.png) | Yes |
+| Face too close to the camera | Refused: "You are too close" | [close.png](screenshots/close.png) | Yes |
+| Face too far from the camera | Refused: "You are too far away" | [far.png](screenshots/far.png) | Yes |
+| Face not in the centre | Refused: "Your face is not in the middle" | [not-center.png](screenshots/not-center.png) | Yes |
+
+
 
 ## 9. Known gaps
 
@@ -288,16 +300,13 @@ npm run lint        # ESLint, no warnings allowed
 npm run typecheck   # TypeScript in all three packages
 ```
 
-## 11. Git
+## 11. Git history
 
-The brief asks for many small commits that show the story of the work (a test, then the code).
+The commit history shows the work in small steps. To see it:
 
 ```bash
-git init && git add -A && git commit -m "chore: project setup"   # first time only
-git log --oneline                                                # show this on the call
+git log --oneline
 ```
-
-Commit in small steps from here on (`test: ...` then `feat: ...`).
 
 ## 12. If something goes wrong
 
@@ -308,4 +317,5 @@ Commit in small steps from here on (`test: ...` then `feat: ...`).
 | Camera does not start | Open `http://localhost:5173` (not an IP address), allow the camera, close other apps using it |
 | Server says `Missing environment variable JWT_SECRET` | Run `npm run setup` |
 | Demo data looks messy | `npm run setup` resets accounts and applicants |
-| Face check never finishes | Check that `client/public/mediapipe` exists (made by `npm install`); run `npm install` again |
+| A customer link says "expired" or "already used" | Create a new link in the staff app, or run `npm run setup` |
+| Face check never finishes | Check that `client/public/mediapipe/wasm` exists (copied by `npm install`) and that `client/public/models` has the two model files; run `npm install` again |
