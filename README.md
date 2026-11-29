@@ -91,11 +91,8 @@ npm run setup
 | Reviewer            | `reviewer@selfiecheck.test`  | `Reviewer123!` |
 | Reviewer (second)   | `reviewer2@selfiecheck.test` | `Reviewer123!` |
 | Approver            | `approver@selfiecheck.test`  | `Approver123!` |
-| Lead (both roles)   | `lead@selfiecheck.test`      | `Lead123!`     |
 
 In development the sign-in page also has one-tap buttons that fill these in.
-The "Lead" account has both roles on purpose: it can record a decision, but it can never confirm
-its own.
 
 ### Try the whole flow in two minutes
 
